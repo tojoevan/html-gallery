@@ -1,36 +1,29 @@
 #!/usr/bin/env bash
 # gallery.njit.top 异地备份：SQLite 一致性快照 → 推到 backups.oahubs.com（项目 gallery）→ 读键拉回比 sha256。
-# 失败即告警：任何非零退出都推 ntfy（topic gallery），不搞状态机——静默失败会让旧文件被当成新鲜备份。
+# 告警走 notifies（state key=backup_failed，成功调 /api/resolved 消除）；未配 NOTIFIES_TOKEN 时静默禁用。
 set -euo pipefail
 
-ENV_FILE="${ENV_FILE:-/etc/gallery-backup/ntfy.env}"
-_env_get() {
-  [ -f "$ENV_FILE" ] || return 0
-  grep -E "^$1=" "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '\r"' || true
-}
-notify() {
-  local title="$1" msg="$2" tags="${3:-}" url topic token payload
-  url=$(_env_get NTFY_URL); topic=$(_env_get NTFY_TOPIC); token=$(_env_get NTFY_TOKEN)
-  if [ -n "$url" ] && [ -n "$topic" ]; then
-    local tags_json=''
-    [ -n "$tags" ] && tags_json=",\"tags\":[\"$tags\"]"
-    payload=$(printf '{"topic":"%s","title":"%s","message":"%s","priority":%s%s}' \
-      "$topic" "$title" "$msg" "${NTFY_PRIORITY:-5}" "$tags_json")
-    local -a hdrs=(-H "Content-Type: application/json; charset=utf-8")
-    [ -n "$token" ] && hdrs+=(-H "Authorization: Bearer $token")
-    curl -fsS -m 10 -X POST "${hdrs[@]}" -d "$payload" "${url%/}/" >/dev/null 2>&1 || true
-  fi
+ENV_FILE="${ENV_FILE:-/etc/gallery-backup/notifies.env}"
+if [ -f "$ENV_FILE" ]; then
+  set -a; . "$ENV_FILE"; set +a
+fi
+ROOT="${ROOT:-/www/wwwroot/gallery_njit_top}"
+NOTIFY_PY="$ROOT/notify.py"
+_notify() {
+  [ -f "$NOTIFY_PY" ] || return 0
+  python3 "$NOTIFY_PY" "$@" || true
 }
 on_exit() {
   local code=$?
   if [ "$code" -ne 0 ]; then
-    notify "画廊异地备份失败" "备份脚本异常退出（exit=${code}），请登录 156.254.6.7 检查备份日志。" "rotating_light"
+    _notify notify <<JSON || true
+{"title":"画廊异地备份失败","severity":"warn","key":"backup_failed","kind":"gallery.backup_failed","summary":"备份脚本异常退出（exit=${code}），请检查定时任务与备份日志","fields":[{"label":"主机","value":"156.254.6.7","format":"code"},{"label":"时间","value":"$(date '+%Y-%m-%d %H:%M:%S')","format":"time"}]}
+JSON
   fi
 }
 trap on_exit EXIT
 
 # ── 配置 ─────────────────────────────────────────────
-ROOT="${ROOT:-/www/wwwroot/gallery_njit_top}"
 DB="$ROOT/instance/gallery.db"
 LOCAL_DIR="${LOCAL_DIR:-/var/backups/gallery}"
 KEYDIR="${KEYDIR:-/etc/gallery-backup/keys}"
@@ -38,7 +31,6 @@ HUB="${HUB:-https://backup.oahubs.com}"   # 数据面域名，勿改成控制面
 PROJECT=gallery
 OK_FILE="${OK_FILE:-/var/lib/gallery-backup/offsite.ok}"
 KEEP="${KEEP:-14}"
-MAX_AGE_HOURS="${MAX_AGE_HOURS:-26}"
 
 [ -f "$DB" ] || { echo "数据库不存在: $DB" >&2; exit 1; }
 [ -f "$KEYDIR/bkp-gallery-write" ] || { echo "缺少写键" >&2; exit 1; }
@@ -69,8 +61,13 @@ done
 export BKP_KEYDIR="$KEYDIR"
 /usr/local/bin/bkp-agent push --project "$PROJECT" --hub "$HUB" "$SNAP"
 
-# ── 3. 新鲜度标记（cron 每小时检查 >26h 即告警）───────────────────────────
+# ── 3. 新鲜度标记 + 恢复告警 / 一次性成功通知 ────────────────────────────
 SHA=$(sha256sum "$SNAP" | cut -d' ' -f1)
 printf '%s\n%s  %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$SHA" "$(basename "$SNAP")" > "$OK_FILE.tmp"
 mv -f "$OK_FILE.tmp" "$OK_FILE"
 echo "offsite ok: $(basename "$SNAP")"
+
+_notify resolve < /dev/null
+_notify notify <<JSON
+{"title":"画廊异地备份成功","severity":"info","kind":"gallery.backup_ok","summary":"已推送并校验通过：$(basename "$SNAP")","fields":[{"label":"快照","value":"$(basename "$SNAP")","format":"code"},{"label":"校验","value":"sha256 一致","format":"text"},{"label":"时间","value":"$(date '+%Y-%m-%d %H:%M:%S')","format":"time"}],"click_url":"https://gallery.njit.top"}
+JSON

@@ -144,6 +144,22 @@ python app.py
 - **数据库**：SQLite，存储在 `instance/gallery.db`
 - **端口**：默认 5050，可修改 `app.py` 中的 `app.run(port=5050)`
 - **调试模式**：默认开启，修改 `app.run(debug=True)` 为 `False` 可关闭
+- **notifies 告警**：见 `.env.example` 与下节
+
+## 异地备份与告警（notifies）
+
+每日 03:17（北京时间）由 `gallery-offsite.timer` 生成 SQLite 一致性快照，推送到 `backups.oahubs.com` 并读键校验；`gallery-freshness.timer` 每小时检查新鲜度（>26h 告警）。
+
+告警走 [notifies](https://github.com/tojoevan/notifies)，配置见 `.env.example`（线上在 `/etc/gallery-backup/notifies.env`，权限 600，不入库）：
+
+| 变量 | 说明 |
+|---|---|
+| `NOTIFIES_TOKEN` | 必需，`npt_` 开头；未配置时通知静默禁用 |
+| `NOTIFIES_URL` | 可选，默认 `https://notifies.study3d.com` |
+| `NOTIFIES_SOURCE` | 默认 `gallery`，同一服务固定不变 |
+| `NOTIFIES_CHANNEL` / `NOTIFIES_CHANNEL_LABEL` | 默认 `gallery` / `画廊`；首次使用前需在 App 订阅 `gallery` 通道 |
+
+告警与恢复成对：备份脚本失败或静默超时均用 state 模式、固定 key `backup_failed`（脚本失败 `warn`，静默超时 `critical`），备份成功或恢复后调用 `POST /api/resolved` 消除；备份成功另发一条不带 key 的 `info` 一次性通知。通知调用 5s 超时，失败只记日志，不阻塞备份主流程。
 
 ## 注意事项
 
