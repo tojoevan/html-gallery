@@ -26,7 +26,7 @@ TS=$(date -j -f '%Y-%m-%dT%H:%M:%SZ' "$AT" +%s 2>/dev/null || date -d "$AT" +%s 
 AGE_H=$(( ($(date +%s) - TS) / 3600 ))
 if [ "$AGE_H" -gt "$MAX_AGE_HOURS" ]; then
   _notify notify <<JSON || true
-{"title":"画廊异地备份静默","severity":"critical","key":"backup_failed","kind":"gallery.backup_silent","summary":"最近一次成功备份在 ${AGE_H} 小时前（阈值 ${MAX_AGE_HOURS}h），请检查定时任务与备份日志","fields":[{"label":"静默时长","value":"${AGE_H} 小时","format":"duration"},{"label":"阈值","value":"${MAX_AGE_HOURS} 小时","format":"duration"},{"label":"最近成功","value":"${AT}","format":"time"}],"click_url":"https://gallery.njit.top"}
+{"title":"画廊异地备份静默","severity":"critical","key":"backup_failed","ack_required":true,"kind":"gallery.backup_silent","summary":"最近一次成功备份在 ${AGE_H} 小时前（阈值 ${MAX_AGE_HOURS}h），请检查定时任务与备份日志","fields":[{"label":"静默时长","value":"${AGE_H} 小时","format":"duration"},{"label":"阈值","value":"${MAX_AGE_HOURS} 小时","format":"duration"},{"label":"最近成功","value":"${AT}","format":"time"}],"click_url":"https://gallery.njit.top"}
 JSON
   echo "异地备份静默 ${AGE_H}h（阈值 ${MAX_AGE_HOURS}h）" >&2
   exit 1

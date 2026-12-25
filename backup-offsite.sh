@@ -17,7 +17,7 @@ on_exit() {
   local code=$?
   if [ "$code" -ne 0 ]; then
     _notify notify <<JSON || true
-{"title":"画廊异地备份失败","severity":"warn","key":"backup_failed","kind":"gallery.backup_failed","summary":"备份脚本异常退出（exit=${code}），请检查定时任务与备份日志","fields":[{"label":"主机","value":"156.254.6.7","format":"code"},{"label":"时间","value":"$(date '+%Y-%m-%d %H:%M:%S')","format":"time"}]}
+{"title":"画廊异地备份失败","severity":"warn","key":"backup_failed","ack_required":false,"kind":"gallery.backup_failed","summary":"备份脚本异常退出（exit=${code}），请检查定时任务与备份日志","fields":[{"label":"主机","value":"156.254.6.7","format":"code"},{"label":"时间","value":"$(date '+%Y-%m-%d %H:%M:%S')","format":"time"}]}
 JSON
   fi
 }
@@ -69,5 +69,5 @@ echo "offsite ok: $(basename "$SNAP")"
 
 _notify resolve < /dev/null
 _notify notify <<JSON
-{"title":"画廊异地备份成功","severity":"info","kind":"gallery.backup_ok","summary":"已推送并校验通过：$(basename "$SNAP")","fields":[{"label":"快照","value":"$(basename "$SNAP")","format":"code"},{"label":"校验","value":"sha256 一致","format":"text"},{"label":"时间","value":"$(date '+%Y-%m-%d %H:%M:%S')","format":"time"}],"click_url":"https://gallery.njit.top"}
+{"title":"画廊异地备份成功","severity":"info","ack_required":false,"kind":"gallery.backup_ok","summary":"已推送并校验通过：$(basename "$SNAP")","fields":[{"label":"快照","value":"$(basename "$SNAP")","format":"code"},{"label":"校验","value":"sha256 一致","format":"text"},{"label":"时间","value":"$(date '+%Y-%m-%d %H:%M:%S')","format":"time"}],"click_url":"https://gallery.njit.top"}
 JSON

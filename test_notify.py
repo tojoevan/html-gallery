@@ -79,6 +79,18 @@ class TestNotify(unittest.TestCase):
         self.assertEqual(body['severity'], 'info')
         self.assertEqual(body['kind'], 'gallery.backup_ok')
 
+    def test_ack_required_passthrough(self):
+        self.assertTrue(notify.notify('备份失败', severity='warn', key='backup_failed',
+                                      ack_required=False))
+        self.assertIs(CAPTURED[0][2]['ack_required'], False)
+        CAPTURED.clear()
+        self.assertTrue(notify.notify('备份静默', severity='critical', key='backup_failed',
+                                      ack_required=True))
+        self.assertIs(CAPTURED[0][2]['ack_required'], True)
+        CAPTURED.clear()
+        self.assertTrue(notify.notify('备份成功', severity='info'))
+        self.assertNotIn('ack_required', CAPTURED[0][2])
+
     def test_resolve_calls_endpoint(self):
         self.assertTrue(notify.resolve('backup_failed'))
         self.assertEqual(len(CAPTURED), 1)

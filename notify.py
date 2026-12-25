@@ -57,13 +57,19 @@ def _post(path, payload):
 
 
 def notify(title, *, severity="warn", key=None, kind=None, summary=None,
-           fields=None, body=None, click_url=None):
-    """key 存在即 state 模式（告警，需 /api/resolved 消除）；不传 key 即一次性 event。"""
+           fields=None, body=None, click_url=None, ack_required=None):
+    """key 存在即 state 模式（告警，需 /api/resolved 消除）；不传 key 即一次性 event。
+
+    ack_required 显式声明是否需要人工确认（notifies 契约 v1.1）：
+    自动闭环脚本传 False，需人工立即处置的 critical 传 True（或由服务端强制）。
+    """
     payload = {**base_fields(), "severity": severity, "title": title}
     for k, v in (("key", key), ("kind", kind), ("summary", summary),
                  ("fields", fields), ("body", body), ("click_url", click_url)):
         if v:
             payload[k] = v
+    if ack_required is not None:
+        payload["ack_required"] = bool(ack_required)
     return _post("/api/notify", payload)
 
 
