@@ -59,14 +59,15 @@ done
 
 # ── 2. 推送 + 读键拉回校验（bkp-agent 内含 sha256 比对）────────────────────
 export BKP_KEYDIR="$KEYDIR"
-# 瞬时 SSH 断连不应导致整日断供：单次 90s 超时，最多重试 3 次
+export FAMILY=inet   # 强制 IPv4：backup.oahubs.com 同时有 AAAA，156 无 IPv6 出口
+# 跨境 22 端口可能瞬时重置/黑洞：单次 90s 超时，最多重试 3 次，退避 15s
 for attempt in 1 2 3; do
   if timeout -k 5 90 /usr/local/bin/bkp-agent push --project "$PROJECT" --hub "$HUB" "$SNAP"; then
     break
   fi
   [ "$attempt" -lt 3 ] || exit 1
-  echo "推送第 ${attempt} 次失败，5s 后重试…" >&2
-  sleep 5
+  echo "推送第 ${attempt} 次失败，15s 后重试…" >&2
+  sleep 15
 done
 
 # ── 3. 新鲜度标记 + 恢复告警 / 一次性成功通知 ────────────────────────────
